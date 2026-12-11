@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="TheGame28.Client.Console/TheGame28.Client.Console.csproj" />
   <Project Path="TheGame28.Server/TheGame28.Server.csproj" />
   <Project Path="TheGame28.Shared/TheGame28.Shared.csproj" />
 </Solution>

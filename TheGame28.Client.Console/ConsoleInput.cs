@@ -2,8 +2,9 @@ using System;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using SystemConsole = System.Console;
 
-namespace TheGame28.Server;
+namespace TheGame28.Client.Console;
 
 internal readonly record struct InputRead(string? Line, bool TimedOut = false, bool EndOfInput = false);
 
@@ -12,7 +13,7 @@ internal sealed class ConsoleInput
     private Task<string?>? _pendingRead;
 
     public InputRead ReadLine(Func<TimeSpan> getRemainingTime) =>
-        Console.IsInputRedirected
+        SystemConsole.IsInputRedirected
             ? ReadRedirected(getRemainingTime)
             : ReadInteractive(getRemainingTime);
 
@@ -21,32 +22,32 @@ internal sealed class ConsoleInput
         var line = new StringBuilder();
         while (getRemainingTime() > TimeSpan.Zero)
         {
-            if (!Console.KeyAvailable)
+            if (!SystemConsole.KeyAvailable)
             {
                 Thread.Sleep(20);
                 continue;
             }
 
-            var key = Console.ReadKey(intercept: true);
+            var key = SystemConsole.ReadKey(intercept: true);
             if (key.Key == ConsoleKey.Enter)
             {
-                Console.WriteLine();
+                SystemConsole.WriteLine();
                 return new(line.ToString());
             }
 
             if (key.Key == ConsoleKey.Backspace && line.Length > 0)
             {
                 line.Length--;
-                Console.Write("\b \b");
+                SystemConsole.Write("\b \b");
             }
             else if (key.KeyChar is >= ' ' and <= '~')
             {
                 line.Append(key.KeyChar);
-                Console.Write(key.KeyChar);
+                SystemConsole.Write(key.KeyChar);
             }
         }
 
-        Console.WriteLine();
+        SystemConsole.WriteLine();
         return new(null, TimedOut: true);
     }
 
@@ -56,7 +57,7 @@ internal sealed class ConsoleInput
         if (remaining <= TimeSpan.Zero)
             return new(null, TimedOut: true);
 
-        _pendingRead ??= Task.Run(Console.ReadLine);
+        _pendingRead ??= Task.Run(SystemConsole.ReadLine);
         try
         {
             var line = _pendingRead.WaitAsync(remaining).GetAwaiter().GetResult();

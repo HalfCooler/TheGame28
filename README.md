@@ -5,7 +5,7 @@
 玩家随机分到 A–D 座位，按座位顺序行动。
 
 ```powershell
-dotnet run --project TheGame28.Server
+dotnet run --project TheGame28.Client.Console
 ```
 
 ## 设计草案

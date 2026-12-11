@@ -6,9 +6,7 @@ using TheGame28.Shared;
 
 namespace TheGame28.Server;
 
-internal readonly record struct ActionResult(bool Accepted, string Message);
-
-internal sealed class Game
+public sealed class Game
 {
     private readonly Player[] _players;
     private readonly TimeProvider _clock;
@@ -34,15 +32,15 @@ internal sealed class Game
         _turnStartedAt = _clock.GetTimestamp();
     }
 
-    public int Round { get; private set; } = 1;
-    public int Turn { get; private set; } = 1;
-    public int StrengthPotionsPurchased { get; set; }
-    public TurnPhase Phase { get; private set; } = TurnPhase.Preparation;
-    public Player? Winner { get; private set; }
+    private int Round { get; set; } = 1;
+    internal int Turn { get; private set; } = 1;
+    internal int StrengthPotionsPurchased { get; set; }
+    private TurnPhase Phase { get; set; } = TurnPhase.Preparation;
+    private Player? Winner { get; set; }
     public TimeSpan RemainingTime => Phase == TurnPhase.Finished
         ? TimeSpan.Zero
         : _turnDuration - _clock.GetElapsedTime(_turnStartedAt);
-    public int Income => (int)Math.Min(8L + 2L * Turn, 38L);
+    private int Income => (int)Math.Min(8L + 2L * Turn, 38L);
 
     private Player Current => _players[_currentSeat];
 
@@ -58,7 +56,21 @@ internal sealed class Game
         ShopOffers: Phase == TurnPhase.Shop ? Shop.GetOffers(this, Current) : [],
         UsableItems: Phase is TurnPhase.Preparation or TurnPhase.Shop ? Current.GetUsableItems(Phase) : []);
 
-    public ActionResult AdvancePhase()
+    public ActionResult Execute(GameCommand command) => command switch
+    {
+        GameCommand.NextPhase => AdvancePhase(),
+        GameCommand.EndTurn => EndTurn(),
+        GameCommand.Buy buy => Buy(buy.Code, buy.Quantity, buy.Target),
+        GameCommand.Use use => Use(use.Code),
+        GameCommand.Fight fight => Fight(fight.Action, fight.Target),
+        _ => new(false, "未知的游戏命令。")
+    };
+
+    public string? ExpireTurn() => Phase != TurnPhase.Finished && RemainingTime <= TimeSpan.Zero
+        ? FinishTurn($"{Current.Seat} 的回合超时。", timedOut: true)
+        : null;
+
+    private ActionResult AdvancePhase()
     {
         if (ActionError() is { } error)
             return new(false, error);
@@ -78,10 +90,10 @@ internal sealed class Game
             return new(true, "进入战斗阶段。");
         }
 
-        return new(false, "战斗阶段请选择一项行动，或输入 end 结束回合。");
+        return new(false, "战斗阶段请选择一项行动，或结束回合。");
     }
 
-    public ActionResult EndTurn()
+    private ActionResult EndTurn()
     {
         if (ActionError() is { } error)
             return new(false, error);
@@ -89,11 +101,7 @@ internal sealed class Game
         return new(true, FinishTurn($"{Current.Seat} 主动结束回合。"));
     }
 
-    public string? ExpireTurn() => Phase != TurnPhase.Finished && RemainingTime <= TimeSpan.Zero
-        ? FinishTurn($"{Current.Seat} 的回合超时。", timedOut: true)
-        : null;
-
-    public ActionResult Buy(string productCode, float quantity = 1f, char? target = null)
+    private ActionResult Buy(string productCode, float quantity, char? target)
     {
         if (ActionError(TurnPhase.Shop) is { } error)
             return new(false, error);
@@ -103,7 +111,7 @@ internal sealed class Game
         return result;
     }
 
-    public ActionResult Use(string itemCode)
+    private ActionResult Use(string itemCode)
     {
         if (ActionError() is { } error)
             return new(false, error);
@@ -113,7 +121,7 @@ internal sealed class Game
         return result;
     }
 
-    public ActionResult Fight(BattleAction action, char? targetSeat = null)
+    private ActionResult Fight(BattleAction action, char? targetSeat)
     {
         if (ActionError(TurnPhase.Battle) is { } error)
             return new(false, error);
@@ -156,7 +164,7 @@ internal sealed class Game
         return new(true, FinishTurn(message));
     }
 
-    public Player? FindAdjacentOpponent(char? seat)
+    internal Player? FindAdjacentOpponent(char? seat)
     {
         var target = FindOpponent(seat);
         if (target is null)

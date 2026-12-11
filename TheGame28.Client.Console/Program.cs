@@ -3,30 +3,32 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 
+using TheGame28.Server;
 using TheGame28.Shared;
+using SystemConsole = System.Console;
 
-namespace TheGame28.Server;
+namespace TheGame28.Client.Console;
 
 internal static class Program
 {
     private static void Main()
     {
-        Console.OutputEncoding = Encoding.UTF8;
+        SystemConsole.OutputEncoding = Encoding.UTF8;
         var game = new Game(["玩家 1", "玩家 2", "玩家 3", "玩家 4"]);
         var input = new ConsoleInput();
-        Console.WriteLine("二八杀 TheGame28 | look 查看当前阶段 | quit 退出");
+        SystemConsole.WriteLine("二八杀 TheGame28 | look 查看当前阶段 | quit 退出");
 
         var snapshot = game.GetSnapshot();
         ShowTurn(snapshot);
 
         while (snapshot.Phase != TurnPhase.Finished)
         {
-            Console.Write($"{snapshot.CurrentSeat}> ");
+            SystemConsole.Write($"{snapshot.CurrentSeat}> ");
             var read = input.ReadLine(() => game.RemainingTime);
 
             if (game.ExpireTurn() is { } timeout)
             {
-                Console.WriteLine(timeout);
+                SystemConsole.WriteLine(timeout);
             }
             else if (read.EndOfInput)
             {
@@ -47,8 +49,8 @@ internal static class Program
             }
             else
             {
-                var result = Execute(game, snapshot, read.Line);
-                Console.WriteLine(result.Message);
+                var (command, error) = ParseCommand(snapshot, read.Line);
+                SystemConsole.WriteLine(command is null ? error : game.Execute(command).Message);
             }
 
             var next = game.GetSnapshot();
@@ -58,56 +60,53 @@ internal static class Program
         }
 
         if (snapshot.Winner is { } winner)
-            Console.WriteLine($"{winner.Seat} 席的{winner.Name}获胜！");
+            SystemConsole.WriteLine($"{winner.Seat} 席的{winner.Name}获胜！");
     }
 
-    private static ActionResult Execute(Game game, GameSnapshot snapshot, string line)
+    private static (GameCommand? Command, string? Error) ParseCommand(GameSnapshot snapshot, string line)
     {
         var parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 1)
         {
             return parts[0].ToLowerInvariant() switch
             {
-                "next" => game.AdvancePhase(),
-                "end" => game.EndTurn(),
-                "gold" => game.Fight(BattleAction.Income),
-                "heal" => game.Fight(BattleAction.Heal),
-                "train" => game.Fight(BattleAction.IncreaseAttack),
-                "counter" => game.Fight(BattleAction.IncreaseCounterattack),
-                _ => new(false, "无法识别命令。输入 look 查看可用命令。")
+                "next" => (new GameCommand.NextPhase(), null),
+                "end" => (new GameCommand.EndTurn(), null),
+                "gold" => (new GameCommand.Fight(BattleAction.Income), null),
+                "heal" => (new GameCommand.Fight(BattleAction.Heal), null),
+                "train" => (new GameCommand.Fight(BattleAction.IncreaseAttack), null),
+                "counter" => (new GameCommand.Fight(BattleAction.IncreaseCounterattack), null),
+                _ => (null, "无法识别命令。输入 look 查看可用命令。")
             };
         }
 
         return parts[0].ToLowerInvariant() switch
         {
             "attack" when parts.Length == 2 && ParseSeat(parts[1]) is { } target =>
-                game.Fight(BattleAction.Attack, target),
-            "use" when parts.Length == 2 =>
-                game.Use(parts[1]),
-            "buy" when parts.Length is 2 or 3 =>
-                ExecuteBuy(game, snapshot, parts),
-            _ => new(false, "命令格式无效。输入 look 查看可用命令。")
+                (new GameCommand.Fight(BattleAction.Attack, target), null),
+            "use" when parts.Length == 2 => (new GameCommand.Use(parts[1]), null),
+            "buy" when parts.Length is 2 or 3 => ParseBuy(snapshot, parts),
+            _ => (null, "命令格式无效。输入 look 查看可用命令。")
         };
     }
 
-    private static ActionResult ExecuteBuy(Game game, GameSnapshot snapshot, string[] parts)
+    private static (GameCommand? Command, string? Error) ParseBuy(GameSnapshot snapshot, string[] parts)
     {
         var code = parts[1];
         var offer = snapshot.ShopOffers.FirstOrDefault(o => o.Code.Equals(code, StringComparison.OrdinalIgnoreCase));
         if (offer is null)
-            return game.Buy(code);
+            return (new GameCommand.Buy(code), null);
 
         return offer.ArgKind switch
         {
             ShopArgKind.Target => parts.Length == 3 && ParseSeat(parts[2]) is { } victim
-                ? game.Buy(offer.Code, target: victim)
-                : new(false, $"用法：buy {offer.Code} <座位 A-D>。"),
+                ? (new GameCommand.Buy(offer.Code, Target: victim), null)
+                : (null, $"用法：buy {offer.Code} <座位 A-D>。"),
             ShopArgKind.Quantity when parts.Length == 3 => float.TryParse(parts[2], out var qty)
-                ? game.Buy(offer.Code, qty)
-                : new(false, "仅属性商品接受数量，数量可用小数。"),
-            ShopArgKind.Quantity => game.Buy(offer.Code),
-            _ when parts.Length == 2 => game.Buy(offer.Code),
-            _ => new(false, "仅属性商品接受数量，数量可用小数。")
+                ? (new GameCommand.Buy(offer.Code, qty), null)
+                : (null, "仅属性商品接受数量，数量可用小数。"),
+            _ when parts.Length == 2 => (new GameCommand.Buy(offer.Code), null),
+            _ => (null, "仅属性商品接受数量，数量可用小数。")
         };
     }
 
@@ -123,18 +122,18 @@ internal static class Program
             TurnPhase.Shop => "商店",
             _ => "战斗"
         };
-        Console.WriteLine($"\n第 {snapshot.Round} 轮 · 第 {snapshot.Turn} 回合 · {snapshot.CurrentSeat} · {phase}阶段（剩余 {snapshot.RemainingSeconds} 秒）");
+        SystemConsole.WriteLine($"\n第 {snapshot.Round} 轮 · 第 {snapshot.Turn} 回合 · {snapshot.CurrentSeat} · {phase}阶段（剩余 {snapshot.RemainingSeconds} 秒）");
 
         foreach (var card in snapshot.Players)
         {
             if (!card.IsAlive)
             {
-                Console.WriteLine($"  {card.Seat} {card.Name}  已出局");
+                SystemConsole.WriteLine($"  {card.Seat} {card.Name}  已出局");
                 continue;
             }
 
             var regeneration = card.RegenerationTurns is { } turns ? $"  再生剩余 {turns} 回合" : "";
-            Console.WriteLine($"  {card.Seat} {card.Name}  血量 {Format(card.Health)}  金币 {Format(card.Money)}{regeneration}");
+            SystemConsole.WriteLine($"  {card.Seat} {card.Name}  血量 {Format(card.Health)}  金币 {Format(card.Money)}{regeneration}");
         }
 
         switch (snapshot.Phase)
@@ -146,26 +145,26 @@ internal static class Program
                 ShowShop(snapshot);
                 break;
             case TurnPhase.Battle:
-                Console.WriteLine($"  heal 回血 | train 攻击 +2 | attack <座位> 攻击 | counter 反击 +1 | gold 加 {snapshot.Income} 金币");
+                SystemConsole.WriteLine($"  heal 回血 | train 攻击 +2 | attack <座位> 攻击 | counter 反击 +1 | gold 加 {snapshot.Income} 金币");
                 break;
         }
 
-        Console.WriteLine("  end 结束回合");
+        SystemConsole.WriteLine("  end 结束回合");
     }
 
     private static void ShowPreparation(GameSnapshot snapshot)
     {
         if (snapshot.UsableItems.Count == 0)
         {
-            Console.WriteLine("  当前没有可饮用的药水。");
+            SystemConsole.WriteLine("  当前没有可饮用的药水。");
         }
         else
         {
             foreach (var item in snapshot.UsableItems)
-                Console.WriteLine($"  use {item.Code,-8}  饮用{item.Name}（持有 {item.Count}）");
+                SystemConsole.WriteLine($"  use {item.Code,-8}  饮用{item.Name}（持有 {item.Count}）");
         }
 
-        Console.WriteLine("  next  结算投资并进入商店");
+        SystemConsole.WriteLine("  next  结算投资并进入商店");
     }
 
     private static void ShowShop(GameSnapshot snapshot)
@@ -179,13 +178,13 @@ internal static class Program
                 _ => ""
             };
             var unit = offer.ArgKind == ShopArgKind.Quantity ? "/点" : "";
-            Console.WriteLine($"  buy {offer.Code}{suffix}  {offer.Name} {Format(offer.UnitPrice)}{unit} 金币 {offer.DisabledReason}".TrimEnd());
+            SystemConsole.WriteLine($"  buy {offer.Code}{suffix}  {offer.Name} {Format(offer.UnitPrice)}{unit} 金币 {offer.DisabledReason}".TrimEnd());
         }
 
         foreach (var item in snapshot.UsableItems)
-            Console.WriteLine($"  use {item.Code}  激活{item.Name}");
+            SystemConsole.WriteLine($"  use {item.Code}  激活{item.Name}");
 
-        Console.WriteLine("  next  结束购物并结算当前阶段");
+        SystemConsole.WriteLine("  next  结束购物并结算当前阶段");
     }
 
     private static string Format(float number) =>

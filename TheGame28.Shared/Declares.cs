@@ -8,6 +8,7 @@ public enum BattleAction { Income, Heal, IncreaseAttack, Attack, IncreaseCounter
 public readonly record struct PlayerCard(char Seat, string Name, float Health, float Money, bool IsAlive, int? RegenerationTurns);
 public sealed record ShopOffer(string Code, string Name, float UnitPrice, ShopArgKind ArgKind, string? DisabledReason);
 public sealed record UsableItemOffer(string Code, string Name, int? Count);
+public readonly record struct ActionResult(bool Accepted, string Message);
 
 public sealed record GameSnapshot(
     int Round,
@@ -23,7 +24,6 @@ public sealed record GameSnapshot(
 
 public abstract record GameCommand
 {
-    // No any other command found.
     public sealed record NextPhase : GameCommand;
     public sealed record EndTurn : GameCommand;
     public sealed record Buy(string Code, float Quantity = 1f, char? Target = null) : GameCommand;
