@@ -122,7 +122,8 @@ internal static class Program
             TurnPhase.Shop => "商店",
             _ => "战斗"
         };
-        SystemConsole.WriteLine($"\n第 {snapshot.Round} 轮 · 第 {snapshot.Turn} 回合 · {snapshot.CurrentSeat} · {phase}阶段（剩余 {snapshot.RemainingSeconds} 秒）");
+        var timing = snapshot.RemainingSeconds is { } seconds ? $"剩余 {seconds} 秒" : "不限时";
+        SystemConsole.WriteLine($"\n第 {snapshot.Round} 轮 · 第 {snapshot.Turn} 回合 · {snapshot.CurrentSeat} · {phase}阶段（{timing}）");
 
         foreach (var card in snapshot.Players)
         {

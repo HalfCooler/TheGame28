@@ -15,7 +15,7 @@ public sealed record GameSnapshot(
     int Turn,
     char CurrentSeat,
     TurnPhase Phase,
-    double RemainingSeconds,
+    double? RemainingSeconds,
     int Income,
     PlayerCard? Winner,
     IReadOnlyList<PlayerCard> Players,

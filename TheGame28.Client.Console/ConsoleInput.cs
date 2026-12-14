@@ -12,15 +12,15 @@ internal sealed class ConsoleInput
 {
     private Task<string?>? _pendingRead;
 
-    public InputRead ReadLine(Func<TimeSpan> getRemainingTime) =>
+    public InputRead ReadLine(Func<TimeSpan?> getRemainingTime) =>
         SystemConsole.IsInputRedirected
             ? ReadRedirected(getRemainingTime)
             : ReadInteractive(getRemainingTime);
 
-    private static InputRead ReadInteractive(Func<TimeSpan> getRemainingTime)
+    private static InputRead ReadInteractive(Func<TimeSpan?> getRemainingTime)
     {
         var line = new StringBuilder();
-        while (getRemainingTime() > TimeSpan.Zero)
+        while (getRemainingTime() is not { } remaining || remaining > TimeSpan.Zero)
         {
             if (!SystemConsole.KeyAvailable)
             {
@@ -51,7 +51,7 @@ internal sealed class ConsoleInput
         return new(null, TimedOut: true);
     }
 
-    private InputRead ReadRedirected(Func<TimeSpan> getRemainingTime)
+    private InputRead ReadRedirected(Func<TimeSpan?> getRemainingTime)
     {
         var remaining = getRemainingTime();
         if (remaining <= TimeSpan.Zero)
@@ -60,7 +60,7 @@ internal sealed class ConsoleInput
         _pendingRead ??= Task.Run(SystemConsole.ReadLine);
         try
         {
-            var line = _pendingRead.WaitAsync(remaining).GetAwaiter().GetResult();
+            var line = _pendingRead.WaitAsync(remaining ?? Timeout.InfiniteTimeSpan).GetAwaiter().GetResult();
             _pendingRead = null;
             return line is null ? new(null, EndOfInput: true) : new(line);
         }

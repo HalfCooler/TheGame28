@@ -12,8 +12,7 @@ public sealed class Game
     private readonly TimeProvider _clock;
     private readonly TimeSpan _turnDuration;
     private int _currentSeat;
-    private long _turnStartedAt;
-    private bool _acted;
+    private long _battleStartedAt;
     private bool _skipBattle;
 
     public Game(IEnumerable<string> playerNames, Random? random = null, TimeProvider? clock = null,
@@ -29,7 +28,6 @@ public sealed class Game
         _clock = clock ?? TimeProvider.System;
         _turnDuration = turnDuration ?? TimeSpan.FromSeconds(45);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_turnDuration, TimeSpan.Zero, nameof(turnDuration));
-        _turnStartedAt = _clock.GetTimestamp();
     }
 
     private int Round { get; set; } = 1;
@@ -37,9 +35,12 @@ public sealed class Game
     internal int StrengthPotionsPurchased { get; set; }
     private TurnPhase Phase { get; set; } = TurnPhase.Preparation;
     private Player? Winner { get; set; }
-    public TimeSpan RemainingTime => Phase == TurnPhase.Finished
-        ? TimeSpan.Zero
-        : _turnDuration - _clock.GetElapsedTime(_turnStartedAt);
+    public TimeSpan? RemainingTime => Phase switch
+    {
+        TurnPhase.Battle => _turnDuration - _clock.GetElapsedTime(_battleStartedAt),
+        TurnPhase.Finished => TimeSpan.Zero,
+        _ => null
+    };
     private int Income => (int)Math.Min(8L + 2L * Turn, 38L);
 
     private Player Current => _players[_currentSeat];
@@ -49,7 +50,7 @@ public sealed class Game
         Turn: Turn,
         CurrentSeat: Current.Seat,
         Phase: Phase,
-        RemainingSeconds: Math.Max(0d, Math.Ceiling(RemainingTime.TotalSeconds)),
+        RemainingSeconds: RemainingTime is { } time ? Math.Max(0d, Math.Ceiling(time.TotalSeconds)) : null,
         Income: Income,
         Winner: Winner?.GetCard(),
         Players: _players.Select(player => player.GetCard()).ToArray(),
@@ -66,7 +67,7 @@ public sealed class Game
         _ => new(false, "未知的游戏命令。")
     };
 
-    public string? ExpireTurn() => Phase != TurnPhase.Finished && RemainingTime <= TimeSpan.Zero
+    public string? ExpireTurn() => Phase == TurnPhase.Battle && RemainingTime <= TimeSpan.Zero
         ? FinishTurn($"{Current.Seat} 的回合超时。", timedOut: true)
         : null;
 
@@ -87,6 +88,7 @@ public sealed class Game
                 return new(true, FinishTurn("投资结算回合，跳过战斗。"));
 
             Phase = TurnPhase.Battle;
+            _battleStartedAt = _clock.GetTimestamp();
             return new(true, "进入战斗阶段。");
         }
 
@@ -106,9 +108,7 @@ public sealed class Game
         if (ActionError(TurnPhase.Shop) is { } error)
             return new(false, error);
 
-        var result = Shop.Buy(this, Current, productCode, quantity, target);
-        _acted |= result.Accepted;
-        return result;
+        return Shop.Buy(this, Current, productCode, quantity, target);
     }
 
     private ActionResult Use(string itemCode)
@@ -116,9 +116,7 @@ public sealed class Game
         if (ActionError() is { } error)
             return new(false, error);
 
-        var result = Current.TryUse(itemCode, Phase, Turn);
-        _acted |= result.Accepted;
-        return result;
+        return Current.TryUse(itemCode, Phase, Turn);
     }
 
     private ActionResult Fight(BattleAction action, char? targetSeat)
@@ -204,7 +202,7 @@ public sealed class Game
         if (Phase == TurnPhase.Preparation && SettleInvestment() is { } investment)
             events.Add(investment);
 
-        if (timedOut && !_acted && !_skipBattle)
+        if (timedOut)
         {
             Current.Money += Income;
             events.Add($"{Current.Seat} 默认获得 {Income} 金币。");
@@ -238,7 +236,6 @@ public sealed class Game
     private void PrepareTurn(List<string> events)
     {
         Phase = TurnPhase.Preparation;
-        _acted = false;
         _skipBattle = false;
         var player = Current;
         player.TickRegeneration();
@@ -253,7 +250,6 @@ public sealed class Game
                 Eliminate(player, killer: null, events);
         }
 
-        _turnStartedAt = _clock.GetTimestamp();
     }
 
     private string ResolveAttack(Player source, Player target)
