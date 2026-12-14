@@ -141,7 +141,8 @@ public sealed class Game
                 message = $"{player.Seat} 强化了攻击。";
                 break;
             case BattleAction.IncreaseCounterattack:
-                player.Counterattack += 1f;
+                player.Counterattack += 1.5f;
+                player.CounterattackRatio += 0.002f;
                 message = $"{player.Seat} 强化了反击。";
                 break;
             case BattleAction.Attack:
@@ -255,20 +256,13 @@ public sealed class Game
     private string ResolveAttack(Player source, Player target)
     {
         List<string> events = [$"{source.Seat} 攻击 {target.Seat}。"];
-        Hit(source, target, source.Attack * (source.StrengthActive ? 1.33f : 1f), events);
-        if (target.IsAlive)
-        {
-            events.Add($"{target.Seat} 反击 {source.Seat}。");
-            Hit(target, source, target.Counterattack, events);
-        }
+        var rawDamage = source.Attack * (source.StrengthActive ? 1.33f : 1f);
+        var damage = rawDamage;
+        var shieldTriggered = false;
 
-        return string.Join(' ', events);
-    }
-
-    private void Hit(Player source, Player target, float damage, List<string> events)
-    {
         if (target.Shield is { IsActive: true } shield)
         {
+            shieldTriggered = true;
             damage *= 1f - shield.Absorption;
             target.Money += shield.Refund;
             target.Shield = null;
@@ -279,6 +273,20 @@ public sealed class Game
         target.Health = Math.Max(0f, target.Health - damage);
         if (!target.IsAlive)
             Eliminate(target, source, events);
+
+        if (shieldTriggered || target.IsAlive)
+        {
+            var ratio = target.CounterattackRatio + (shieldTriggered ? 0.20f : 0f);
+            var counterDamage = target.Counterattack + rawDamage * ratio;
+            events.Add(shieldTriggered
+                ? $"{target.Seat} 的护盾反击 {source.Seat}。"
+                : $"{target.Seat} 反击 {source.Seat}。");
+            source.Health = Math.Max(0f, source.Health - counterDamage);
+            if (!source.IsAlive)
+                Eliminate(source, target.IsAlive ? target : null, events);
+        }
+
+        return string.Join(' ', events);
     }
 
     private void Eliminate(Player victim, Player? killer, List<string> events)
@@ -293,9 +301,9 @@ public sealed class Game
         victim.ClearOnEliminated();
 
         var survivors = _players.Where(player => player.IsAlive).ToArray();
-        if (survivors.Length == 1)
+        if (survivors.Length <= 1)
         {
-            Winner = survivors[0];
+            Winner = survivors.Length == 1 ? survivors[0] : null;
             Phase = TurnPhase.Finished;
         }
     }

@@ -61,6 +61,8 @@ internal static class Program
 
         if (snapshot.Winner is { } winner)
             SystemConsole.WriteLine($"{winner.Seat} 席的{winner.Name}获胜！");
+        else
+            SystemConsole.WriteLine("本局无胜者。");
     }
 
     private static (GameCommand? Command, string? Error) ParseCommand(GameSnapshot snapshot, string line)
@@ -146,7 +148,7 @@ internal static class Program
                 ShowShop(snapshot);
                 break;
             case TurnPhase.Battle:
-                SystemConsole.WriteLine($"  heal 回血 | train 攻击 +2 | attack <座位> 攻击 | counter 反击 +1 | gold 加 {snapshot.Income} 金币");
+                SystemConsole.WriteLine($"  heal 回血 | train 攻击 +2 | attack <座位> 攻击 | counter 反击 +1.5 (+0.2%) | gold 加 {snapshot.Income} 金币");
                 break;
         }
 

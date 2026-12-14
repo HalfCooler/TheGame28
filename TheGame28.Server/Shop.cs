@@ -81,10 +81,10 @@ internal static class Shop
                 ? "购买引爆器需要已生效的护盾。"
                 : player.DetonatorDamage is not null ? "引爆器已经生效。" : null),
 
-        new StatItem("health", "血量", 3f, (player, qty) => player.Health += qty),
+        new StatItem("health", "血量", 6f, (player, qty) => player.Health += qty),
         new StatItem("attack", "伤害", 15f, (player, qty) => player.Attack += qty),
         new StatItem("recovery", "回血", 15f, (player, qty) => player.Recovery += qty),
-        new StatItem("counterattack", "反击", 30f, (player, qty) => player.Counterattack += qty),
+        new StatItem("counterattack", "反击", 18f, (player, qty) => player.Counterattack += qty),
 
         new SingleItem(
             Code: "strength",

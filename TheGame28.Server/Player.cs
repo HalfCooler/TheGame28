@@ -12,7 +12,8 @@ internal sealed class Player(char seat, string name, float startingMoney)
     public float Health { get; set; } = 20f;
     public float Attack { get; set; } = 2f;
     public float Recovery { get; set; } = 2f;
-    public float Counterattack { get; set; } = 1f;
+    public float Counterattack { get; set; } = 2f;
+    public float CounterattackRatio { get; set; } = 0.085f;
     public float Money { get; set; } = startingMoney;
     public bool IsAlive => Health > 0f;
 
